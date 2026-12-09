@@ -101,6 +101,7 @@ class ZomboidWorkshopConfigServiceTest extends TestCase
             ->ordered()
             ->with('/.cache/Server/Legacy.ini', 2 * 1024 * 1024)
             ->andThrow($this->wingsError(500, '{"error":"stat /.cache/Server/Legacy.ini: no such file or directory"}'));
+        $repository->shouldReceive('getDirectory')->once()->with('/.cache/Server')->andReturn([]);
         $repository->shouldReceive('getContent')
             ->once()
             ->ordered()
@@ -121,11 +122,51 @@ class ZomboidWorkshopConfigServiceTest extends TestCase
             ->once()
             ->with('/.cache/Server/Broken.ini', 2 * 1024 * 1024)
             ->andThrow($this->wingsError(500, '{"error":"internal filesystem failure"}'));
+        $repository->shouldReceive('getDirectory')->once()->with('/.cache/Server')->andReturn([
+            ['name' => 'Broken.ini', 'file' => true],
+            ['name' => 'Other.ini', 'file' => true],
+        ]);
 
         $this->expectException(DisplayException::class);
         $this->expectExceptionMessage('Could not read the Project Zomboid configuration from Wings.');
 
         $this->locate($repository, $server, 'Broken');
+    }
+
+    public function testItUsesTheSingleRealProfileWhenWingsReturnsAnOpaqueErrorForTheExpectedName(): void
+    {
+        $server = \Mockery::mock(Server::class);
+        $repository = \Mockery::mock(DaemonFileRepository::class);
+        $repository->shouldReceive('setServer')->once()->with($server)->andReturnSelf();
+        $repository->shouldReceive('getContent')->once()->with('/.cache/Server/Expected.ini', 2 * 1024 * 1024)
+            ->andThrow($this->wingsError(500, '{"error":"An unexpected error was encountered"}'));
+        $repository->shouldReceive('getDirectory')->once()->with('/.cache/Server')->andReturn([
+            ['name' => 'Actual.ini', 'file' => true],
+            ['name' => 'Backup.ini', 'file' => true, 'symlink' => true],
+            ['name' => '../Outside.ini', 'file' => true],
+        ]);
+        $content = "WorkshopItems=123\nMods=ExistingMod";
+        $repository->shouldReceive('getContent')->once()->with('/.cache/Server/Actual.ini', 2 * 1024 * 1024)
+            ->andReturn($content);
+
+        $this->assertSame(['/.cache/Server/Actual.ini', $content], $this->locate($repository, $server, 'Expected'));
+    }
+
+    public function testItDoesNotPickOneOfSeveralProfiles(): void
+    {
+        $server = \Mockery::mock(Server::class);
+        $repository = \Mockery::mock(DaemonFileRepository::class);
+        $repository->shouldReceive('setServer')->once()->with($server)->andReturnSelf();
+        $repository->shouldReceive('getContent')->times(4)->with(\Mockery::on(fn (string $path): bool => str_ends_with($path, '/Expected.ini')), 2 * 1024 * 1024)
+            ->andThrow($this->wingsError(500, '{"error":"An unexpected error was encountered"}'));
+        $repository->shouldReceive('getDirectory')->once()->with('/.cache/Server')->andReturn([
+            ['name' => 'One.ini', 'file' => true],
+            ['name' => 'Two.ini', 'file' => true],
+        ]);
+
+        $this->expectException(DisplayException::class);
+        $this->expectExceptionMessage('Multiple Project Zomboid configuration files were found.');
+        $this->locate($repository, $server, 'Expected');
     }
 
     private function locate(DaemonFileRepository $repository, Server $server, string $serverName): array

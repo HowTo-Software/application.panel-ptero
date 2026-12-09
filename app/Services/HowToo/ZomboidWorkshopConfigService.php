@@ -13,6 +13,7 @@ final class ZomboidWorkshopConfigService
 {
     public const MOD_ID_PATTERN = '/^[^;\p{C}\p{Zl}\p{Zp}]{1,128}$/uD';
     private const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
+    private const PRIMARY_CONFIG_DIRECTORY = '/.cache/Server';
 
     public function __construct(
         private DaemonFileRepository $files,
@@ -117,26 +118,86 @@ final class ZomboidWorkshopConfigService
     private function locate(Server $server, string $serverName): array
     {
         $candidates = array_values(array_unique([
-            "/.cache/Server/$serverName.ini",
+            self::PRIMARY_CONFIG_DIRECTORY . "/$serverName.ini",
             "/Zomboid/Server/$serverName.ini",
             "/.cache/Zomboid/Server/$serverName.ini",
             "/$serverName.ini",
         ]));
         $repository = $this->files->setServer($server);
 
-        foreach ($candidates as $path) {
+        $primaryMissing = false;
+        $ambiguous = false;
+        foreach ($candidates as $index => $path) {
             try {
                 return [$path, $repository->getContent($path, self::MAX_CONFIG_BYTES)];
             } catch (DaemonConnectionException $exception) {
-                if (!$this->isMissingPath($exception)) {
-                    throw new DisplayException('Could not read the Project Zomboid configuration from Wings.');
+                $missing = $this->isMissingPath($exception);
+                if ($index === 0 && ($missing || $exception->getStatusCode() === 500)) {
+                    // Some Wings versions send a generic 500 for a missing file.
+                    // A successful listing lets us distinguish that from a failed read of an existing file.
+                    $profiles = $this->listPrimaryProfiles($repository);
+                    if ($profiles !== null && !in_array("$serverName.ini", $profiles, true)) {
+                        $primaryMissing = true;
+                        $ambiguous = count($profiles) > 1;
+                        if (count($profiles) === 1 && ($config = $this->readListedProfile($repository, $profiles[0]))) {
+                            return $config;
+                        }
+                    }
                 }
 
-                // Continue through the small fixed allow-list of valid PZ paths.
+                if (!$missing && !($index === 0 && $primaryMissing)) {
+                    // Once the expected name is absent in the canonical directory,
+                    // allow other exact paths to be checked despite ambiguous 500s.
+                    if ($primaryMissing && $exception->getStatusCode() === 500) {
+                        continue;
+                    }
+
+                    throw new DisplayException('Could not read the Project Zomboid configuration from Wings.', $exception);
+                }
             }
         }
 
+        if ($ambiguous) {
+            throw new DisplayException('Multiple Project Zomboid configuration files were found. Set the server name to the active profile before editing Workshop mods.');
+        }
+
         throw new DisplayException('Could not find the Project Zomboid server configuration file.');
+    }
+
+    /** @return list<string>|null */
+    private function listPrimaryProfiles(DaemonFileRepository $repository): ?array
+    {
+        try {
+            $entries = $repository->getDirectory(self::PRIMARY_CONFIG_DIRECTORY);
+        } catch (DaemonConnectionException) {
+            return null;
+        }
+
+        return array_values(array_unique(array_column(array_filter(
+            $entries,
+            static fn ($entry): bool => is_array($entry)
+                && ($entry['file'] ?? false)
+                && !($entry['symlink'] ?? false)
+                && is_string($entry['name'] ?? null)
+                && preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,123}\.ini$/iD', $entry['name']) === 1,
+        ), 'name')));
+    }
+
+    /** @return array{string, string}|null */
+    private function readListedProfile(DaemonFileRepository $repository, string $filename): ?array
+    {
+        $path = self::PRIMARY_CONFIG_DIRECTORY . '/' . $filename;
+        try {
+            $content = $repository->getContent($path, self::MAX_CONFIG_BYTES);
+        } catch (DaemonConnectionException $exception) {
+            throw new DisplayException('Could not read the Project Zomboid configuration from Wings.', $exception);
+        }
+
+        if (preg_match('/^[ \t]*WorkshopItems[ \t]*=/m', $content) !== 1 || preg_match('/^[ \t]*Mods[ \t]*=/m', $content) !== 1) {
+            return null;
+        }
+
+        return [$path, $content];
     }
 
     private function assertProjectZomboid(Server $server): array
