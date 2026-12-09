@@ -91,11 +91,11 @@ class SteamWorkshopCollectionTest extends TestCase
             && $request['publishedfileids[0]'] === self::COLLECTION_ID);
     }
 
-    public function testCollectionWithOneHundredAndTenModsIsFetchedInBatchesWithoutLosingItems(): void
+    public function testCollectionWithMoreThanFiveHundredModsIsFetchedInBatchesWithoutLosingItems(): void
     {
         $children = [];
         $files = [];
-        for ($index = 1; $index <= 110; ++$index) {
+        for ($index = 1; $index <= 620; ++$index) {
             $id = (string) $index;
             $children[] = ['publishedfileid' => $id, 'filetype' => 0];
             $files[$id] = $this->publishedFile($id);
@@ -104,10 +104,10 @@ class SteamWorkshopCollectionTest extends TestCase
 
         $result = $this->importCollection(self::COLLECTION_ID);
 
-        $this->assertSame(110, $result['total']);
+        $this->assertSame(620, $result['total']);
         $this->assertSame(array_column($children, 'publishedfileid'), array_column($result['items'], 'workshop_id'));
         $this->assertSame([], $result['unavailable_ids']);
-        Http::assertSentCount(4);
+        Http::assertSentCount(9);
     }
 
     public function testEmptyPublicCollectionIsAccepted(): void

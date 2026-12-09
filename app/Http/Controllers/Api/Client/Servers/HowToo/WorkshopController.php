@@ -267,9 +267,6 @@ class WorkshopController extends ClientApiController
         }
 
         $mods = array_values(array_unique(array_merge($submittedMods, $resolved)));
-        if (count($mods) > 500) {
-            throw new DisplayException('The Workshop configuration exceeds the limit of 500 Mod IDs.');
-        }
 
         return [$mods, $unresolved];
     }

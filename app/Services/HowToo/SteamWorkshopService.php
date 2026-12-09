@@ -17,7 +17,7 @@ final class SteamWorkshopService
     private const QUERY_TYPE_RECENTLY_UPDATED = 21;
     private const DEFAULT_PER_PAGE = 30;
     private const MAX_PER_PAGE = 50;
-    private const MAX_COLLECTION_ITEMS = 500;
+    private const MAX_DISCOVERED_DEPENDENCIES = 500;
     private const COLLECTION_DETAILS_BATCH = 100;
     private const BROWSE_MODES = ['search', 'trending', 'most_subscribed', 'recent'];
 
@@ -235,9 +235,6 @@ final class SteamWorkshopService
         if (!is_array($children)) {
             throw new DisplayException('Steam did not return the collection items.');
         }
-        if (count($children) > self::MAX_COLLECTION_ITEMS) {
-            throw new DisplayException('This collection contains more than 500 items and cannot be imported in one request.');
-        }
 
         return collect($children)
             ->filter(fn ($child): bool => is_array($child)
@@ -261,6 +258,7 @@ final class SteamWorkshopService
     public function dependencyGraph(array $roots): array
     {
         $roots = $this->workshopIds($roots);
+        $lookupBudget = count($roots) + self::MAX_DISCOVERED_DEPENDENCIES;
         $pending = $roots;
         $seen = [];
         $items = [];
@@ -270,7 +268,7 @@ final class SteamWorkshopService
             $next = [];
             foreach (array_chunk($pending, self::COLLECTION_DETAILS_BATCH) as $batch) {
                 $batch = array_values(array_filter($batch, fn (string $id): bool => !isset($seen[$id])));
-                $allowed = array_slice($batch, 0, self::MAX_COLLECTION_ITEMS - count($seen));
+                $allowed = array_slice($batch, 0, $lookupBudget - count($seen));
                 array_push($warnings, ...array_diff($batch, $allowed));
                 if ($allowed === []) {
                     continue;
@@ -310,7 +308,7 @@ final class SteamWorkshopService
                 array_push($warnings, ...array_diff($allowed, $returned));
             }
             $pending = array_values(array_unique(array_filter($next, fn (string $id): bool => !isset($seen[$id]))));
-            if (count($seen) >= self::MAX_COLLECTION_ITEMS) {
+            if (count($seen) >= $lookupBudget) {
                 break;
             }
         }
@@ -457,7 +455,6 @@ final class SteamWorkshopService
             ->map(fn ($id): string => trim((string) $id))
             ->filter(fn (string $id): bool => preg_match('/^\d{1,20}$/', $id) === 1)
             ->unique()
-            ->take(self::MAX_COLLECTION_ITEMS)
             ->values()
             ->all();
     }

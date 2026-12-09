@@ -12,6 +12,7 @@ use Pterodactyl\Exceptions\Http\Connection\DaemonConnectionException;
 final class ZomboidWorkshopConfigService
 {
     public const MOD_ID_PATTERN = '/^[^;\p{C}\p{Zl}\p{Zp}]{1,128}$/uD';
+    private const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
 
     public function __construct(
         private DaemonFileRepository $files,
@@ -42,6 +43,9 @@ final class ZomboidWorkshopConfigService
         $workshopItems = $this->normalizeWorkshopItems($workshopItems);
         $mods = $this->normalizeModIds($mods);
         $updated = $this->updateContent($current, $workshopItems, $mods);
+        if (strlen($updated) > self::MAX_CONFIG_BYTES) {
+            throw new DisplayException('The Project Zomboid configuration exceeds the maximum file size.');
+        }
 
         $this->files->setServer($server)->putContent($path, $updated);
 
@@ -122,7 +126,7 @@ final class ZomboidWorkshopConfigService
 
         foreach ($candidates as $path) {
             try {
-                return [$path, $repository->getContent($path, 2 * 1024 * 1024)];
+                return [$path, $repository->getContent($path, self::MAX_CONFIG_BYTES)];
             } catch (DaemonConnectionException $exception) {
                 if (!$this->isMissingPath($exception)) {
                     throw new DisplayException('Could not read the Project Zomboid configuration from Wings.');
@@ -160,7 +164,6 @@ final class ZomboidWorkshopConfigService
             ->map(fn ($item): string => trim((string) $item))
             ->filter(fn (string $item): bool => preg_match('/^\d{1,20}$/', $item) === 1)
             ->unique()
-            ->take(500)
             ->values()
             ->all();
     }
@@ -171,7 +174,6 @@ final class ZomboidWorkshopConfigService
             ->map(fn ($mod): string => trim((string) $mod))
             ->filter(fn (string $mod): bool => preg_match(self::MOD_ID_PATTERN, $mod) === 1)
             ->unique()
-            ->take(500)
             ->values()
             ->all();
     }
