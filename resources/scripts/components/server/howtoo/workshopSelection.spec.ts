@@ -42,6 +42,18 @@ describe('Workshop selection state', () => {
         expect(hasWorkshopChanges(configuration, added.workshopItems, added.mods)).toBe(true);
     });
 
+    it('activates only reviewed IDs, preserving available IDs and existing mods', () => {
+        const reviewed = { ...item('2', ['B41', 'B42', 'Optional']), selectedModIds: ['B42'] };
+        expect(addWorkshopSelection(['1'], ['Shared'], reviewed)).toEqual({
+            workshopItems: ['1', '2'],
+            mods: ['Shared', 'B42'],
+        });
+        expect(addWorkshopSelection([], [], { ...reviewed, selectedModIds: [] })).toEqual({
+            workshopItems: ['2'], mods: [],
+        });
+        expect(reviewed.modIds).toEqual(['B41', 'B42', 'Optional']);
+    });
+
     it('REMOVE marks configuration dirty but preserves Mod IDs still used by another item', () => {
         const details = new Map([
             ['1', item('1', ['Shared'])],
