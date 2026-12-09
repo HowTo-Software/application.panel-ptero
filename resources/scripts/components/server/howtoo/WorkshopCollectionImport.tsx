@@ -34,12 +34,18 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
     const [excluded, setExcluded] = useState<Set<string>>(new Set());
     const [manual, setManual] = useState<Record<string, string>>({});
     const [polls, setPolls] = useState(0);
+    const [choices, setChoices] = useState<Record<string, string[]>>({});
 
     const options = preview?.items || [];
     const available = options.filter((item) => !configured.has(item.workshopId));
     const toAdd = available
         .filter((item) => !excluded.has(item.workshopId))
-        .map((item) => withManualModIds(item, parseManualModIds(manual[item.workshopId] || '')));
+        .map((item) => withManualModIds(item, parseManualModIds(manual[item.workshopId] || '')))
+        .map((item) => ({
+            ...item,
+            selectedModIds: item.modIds.length > 1 ? (choices[item.workshopId] || []).filter((id) => item.modIds.includes(id)) : item.modIds,
+        }));
+    const needsChoice = toAdd.some((item) => item.modIds.length > 1 && !item.selectedModIds.length);
     const pending = options.filter((item) => item.modIdPending).length;
     const missing = available.filter((item) => !item.modIdPending && !item.modIds.length).length;
     const withoutIds = toAdd.filter((item) => !item.modIds.length).length;
@@ -74,6 +80,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
         setPreview(null);
         setExcluded(new Set());
         setManual({});
+        setChoices({});
         setPolls(0);
         try {
             const result = await getWorkshopCollection(uuid, link.trim());
@@ -94,7 +101,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
         });
 
     const apply = () => {
-        if (!toAdd.length) return;
+        if (!toAdd.length || needsChoice) return;
         if (!onImport(toAdd)) {
             setError(
                 translateUiText(
@@ -106,7 +113,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
         setNotice(
             withoutIds
                 ? translateUiText(
-                      'Mods da coleção adicionados às alterações pendentes. {{count}} sem Mod ID serão resolvidos ao salvar ou depois que o servidor baixá-los.',
+                      'Mods da coleção adicionados às alterações pendentes. {{count}} sem Mod ID serão baixados sem ativação; escolha os IDs após o download.',
                       { count: withoutIds }
                   )
                 : translateUiText(
@@ -164,6 +171,11 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                         {translateUiText('itens de Project Zomboid disponíveis')} · {toAdd.length}{' '}
                         {translateUiText('selecionados para adicionar')}
                     </p>
+                    {!!preview.dependencyWarnings?.length && (
+                        <p role='alert' style={{ color: '#fbbf24' }}>{translateUiText('Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.')}{' '}
+                            {preview.dependencyWarnings.map((id) => <a key={id} href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`} target='_blank' rel='noreferrer' style={{ marginRight: '.5rem' }}>{id} ↗</a>)}
+                        </p>
+                    )}
                     {!!preview.unavailableIds.length && (
                         <p style={{ color: '#fbbf24', fontSize: '.75rem', marginBottom: '.55rem' }}>
                             {preview.unavailableIds.length}{' '}
@@ -174,7 +186,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                         <p role='status' style={{ color: 'var(--hts-ink-muted)', fontSize: '.75rem' }}>
                             {polls >= MAX_POLLS
                                 ? translateUiText(
-                                      'A leitura dos arquivos de {{count}} itens está demorando. Você pode importar assim mesmo: eles serão resolvidos ao salvar.',
+                                      'A leitura dos arquivos de {{count}} itens está demorando. Você pode importar assim mesmo e ativar os IDs depois do download.',
                                       { count: pending }
                                   )
                                 : translateUiText('Lendo os arquivos de {{count}} itens do Workshop…', {
@@ -261,8 +273,24 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                                                 overflowWrap: 'anywhere',
                                             }}
                                         >
-                                            Mod ID: {item.modIds.join('; ')}
+                                            {item.modIds.length === 1 ? `Mod ID: ${item.modIds[0]}` : translateUiText('Escolha os Mod IDs para ativar')}{' '}
+                                             <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(item.workshopId)}`} target='_blank' rel='noreferrer'>{translateUiText('Abrir no Steam ↗')}</a>
                                         </p>
+                                    )}
+                                    {item.modIds.length > 1 && !isConfigured && (
+                                        <div>
+                                            {item.modIds.map((id) => (
+                                                <label key={id} style={{ display: 'flex', gap: '.5rem', marginTop: '.25rem' }}>
+                                                    <input type='checkbox' disabled={!checked} checked={(choices[item.workshopId] || []).includes(id)}
+                                                        onChange={() => setChoices((current) => {
+                                                            const previous = current[item.workshopId] || [];
+                                                            return { ...current, [item.workshopId]: previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id] };
+                                                        })} />
+                                                    {id}
+                                                </label>
+                                            ))}
+                                            <Button type='button' size='xsmall' isSecondary disabled={!checked} onClick={() => setChoices((current) => ({ ...current, [item.workshopId]: [...item.modIds] }))}>{translateUiText('Selecionar todos os Mod IDs')}</Button>
+                                        </div>
                                     )}
                                     {unresolved && !isConfigured && (
                                         <div style={{ marginTop: '.35rem' }}>
@@ -300,7 +328,8 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                             );
                         })}
                     </div>
-                    <Button type='button' disabled={!toAdd.length} onClick={apply} style={{ marginTop: '.75rem' }}>
+                    {needsChoice && <p role='status' style={{ color: '#fbbf24' }}>{translateUiText('Escolha os Mod IDs para ativar')}</p>}
+                    <Button type='button' disabled={!toAdd.length || needsChoice} onClick={apply} style={{ marginTop: '.75rem' }}>
                         {translateUiText('Adicionar {{count}} mods à configuração pendente', { count: toAdd.length })}
                     </Button>
                     <p style={{ color: 'var(--hts-ink-muted)', fontSize: '.72rem', marginTop: '.45rem' }}>
