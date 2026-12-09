@@ -220,6 +220,11 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
         'Mod ID não detectado. O item será baixado sem ativação; após o download, escolha o ID correto na lista lateral.':
             'No Mod ID detected. The item will be downloaded without activation; after downloading, choose the correct ID in the side list.',
         'Confirmar seleção': 'Confirm selection',
+        'Confirmar sem ativar os IDs pendentes': 'Confirm without activating pending IDs',
+        'Itens sem Mod IDs selecionados serão adicionados apenas para download.':
+            'Items without selected Mod IDs will be added for download only.',
+        'Adicionar {{count}} mods e deixar os IDs pendentes sem ativar':
+            'Add {{count}} mods and leave pending IDs inactive',
         'Ações da Workshop': 'Workshop actions',
         'Configuração indisponível': 'Configuration unavailable',
         'A configuração excede o limite de 500 Workshop IDs ou Mod IDs.':

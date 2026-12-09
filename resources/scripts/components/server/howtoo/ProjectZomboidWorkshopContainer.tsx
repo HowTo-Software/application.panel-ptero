@@ -510,6 +510,10 @@ export default () => {
         setReview(null);
     };
 
+    const reviewHasUnselectedIds = review?.items.some(
+        (item) => !configured.has(item.workshopId) && item.modIds.length > 0 && !reviewIds[item.workshopId]?.length
+    );
+
     const addSelected = () => {
         if (!configuration || saving || resolving || review) return;
         let nextItems = workshopItems;
@@ -569,7 +573,12 @@ export default () => {
                     workshopItems,
                     mods,
                     revision: configuration.revision,
-                    workshopMods: Object.fromEntries(workshopItems.map((id) => [id, details.get(id)?.modIds || []])),
+                    workshopMods: Object.fromEntries(
+                        workshopItems.map((id) => [
+                            id,
+                            (details.get(id)?.modIds || []).filter((mod) => mods.includes(mod)),
+                        ])
+                    ),
                 },
                 restart
             );
@@ -1113,15 +1122,12 @@ export default () => {
                                 <Button type='button' isSecondary onClick={() => setReview(null)}>
                                     {translateUiText('Cancelar')}
                                 </Button>
-                                <Button
-                                    type='button'
-                                    disabled={review.items.some(
-                                        (entry) =>
-                                            entry.modIds.length > 0 && !(reviewIds[entry.workshopId] || []).length
+                                <Button type='button' onClick={confirmReview}>
+                                    {translateUiText(
+                                        reviewHasUnselectedIds
+                                            ? 'Confirmar sem ativar os IDs pendentes'
+                                            : 'Confirmar seleção'
                                     )}
-                                    onClick={confirmReview}
-                                >
-                                    {translateUiText('Confirmar seleção')}
                                 </Button>
                             </ActionGroup>
                         </div>
