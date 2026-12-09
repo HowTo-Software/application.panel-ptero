@@ -49,9 +49,9 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                     : item.modIds,
         }));
     const needsChoice = toAdd.some((item) => item.modIds.length > 1 && !item.selectedModIds.length);
-    const pending = options.filter((item) => item.modIdPending).length;
+    const pending = available.filter((item) => item.modIdPending).length;
     const missing = available.filter((item) => !item.modIdPending && !item.modIds.length).length;
-    const withoutIds = toAdd.filter((item) => !item.modIds.length).length;
+    const withoutIds = toAdd.filter((item) => !item.selectedModIds.length).length;
 
     useEffect(() => {
         if (!pending || error || polls >= MAX_POLLS) return;
@@ -104,7 +104,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
         });
 
     const apply = () => {
-        if (!toAdd.length || needsChoice) return;
+        if (!toAdd.length) return;
         if (!onImport(toAdd)) {
             setError(
                 translateUiText(
@@ -385,16 +385,16 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                     </div>
                     {needsChoice && (
                         <p role='status' style={{ color: '#fbbf24' }}>
-                            {translateUiText('Escolha os Mod IDs para ativar')}
+                            {translateUiText('Itens sem Mod IDs selecionados serão adicionados apenas para download.')}
                         </p>
                     )}
-                    <Button
-                        type='button'
-                        disabled={!toAdd.length || needsChoice}
-                        onClick={apply}
-                        style={{ marginTop: '.75rem' }}
-                    >
-                        {translateUiText('Adicionar {{count}} mods à configuração pendente', { count: toAdd.length })}
+                    <Button type='button' disabled={!toAdd.length} onClick={apply} style={{ marginTop: '.75rem' }}>
+                        {translateUiText(
+                            needsChoice
+                                ? 'Adicionar {{count}} mods e deixar os IDs pendentes sem ativar'
+                                : 'Adicionar {{count}} mods à configuração pendente',
+                            { count: toAdd.length }
+                        )}
                     </Button>
                     <p style={{ color: 'var(--hts-ink-muted)', fontSize: '.72rem', marginTop: '.45rem' }}>
                         {translateUiText(
