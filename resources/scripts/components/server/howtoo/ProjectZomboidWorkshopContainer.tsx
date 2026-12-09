@@ -1,5 +1,6 @@
 import { translateUiText } from '@/i18n/uiTranslations';
 import { getBrowserLocale } from '@/i18n/locale';
+import { createPortal } from 'react-dom';
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components/macro';
 import ServerContentBlock from '@/components/elements/ServerContentBlock';
@@ -144,7 +145,7 @@ const StickyActions = styled.footer`
     z-index: 40;
     right: 0;
     bottom: 0;
-    left: 15.75rem;
+    left: 13.25rem;
     display: flex;
     min-height: 4rem;
     align-items: center;
@@ -153,7 +154,7 @@ const StickyActions = styled.footer`
     border-top: 1px solid var(--hts-border);
     background: rgba(10, 17, 32, 0.97);
     padding: 0.55rem max(1rem, calc((100vw - 100rem) / 2));
-    @media (max-width: 800px) {
+    @media (max-width: 768px) {
         left: 0;
         flex-wrap: wrap;
     }
@@ -270,6 +271,8 @@ export default () => {
     const [buildTag, setBuildTag] = useState<string | null>(null);
     const [categoryTags, setCategoryTags] = useState<string[]>([]);
     const [selectedCandidates, setSelectedCandidates] = useState<Map<string, WorkshopItem>>(new Map());
+    const [review, setReview] = useState<{ root: WorkshopItem; items: WorkshopItem[]; warnings: string[] } | null>(null);
+    const [reviewIds, setReviewIds] = useState<Record<string, string[]>>({});
     const [importedCollectionDetails, setImportedCollectionDetails] = useState<WorkshopItem[]>([]);
     const [manualMod, setManualMod] = useState('');
     const [showManualEditor, setShowManualEditor] = useState(false);
@@ -423,7 +426,7 @@ export default () => {
     };
 
     const selectCandidate = async (item: WorkshopItem) => {
-        if (configured.has(item.workshopId) || resolving) return;
+        if (!configuration || configured.has(item.workshopId) || resolving || saving || review) return;
         if (selectedCandidates.has(item.workshopId)) {
             setSelectedCandidates((current) => {
                 const next = new Map(current);
@@ -453,7 +456,20 @@ export default () => {
             );
             // Items without a detected Mod ID are still selectable: WorkshopItems alone makes the
             // server download them, and the ids can be typed now or read from mod.info later.
-            setSelectedCandidates((current) => new Map(current).set(merged.workshopId, merged));
+            const items = [...(merged.requiredItems || []), merged];
+            const warnings = merged.dependencyWarnings || [];
+            if (items.length > 1 || items.some((entry) => entry.modIds.length !== 1) || warnings.length) {
+                setReview({ root: merged, items, warnings });
+                setReviewIds(Object.fromEntries(items.map((entry) => [
+                    entry.workshopId,
+                    selectedCandidates.get(entry.workshopId)?.selectedModIds ??
+                        (entry.modIds.length === 1 && !configured.has(entry.workshopId)
+                            ? entry.modIds
+                            : entry.modIds.filter((id) => mods.includes(id))),
+                ])));
+            } else {
+                setSelectedCandidates((current) => new Map(current).set(merged.workshopId, merged));
+            }
             if (!merged.modIds.length) {
                 setWarning(
                     translateUiText(
@@ -476,7 +492,20 @@ export default () => {
         }
     };
 
+    const confirmReview = () => {
+        if (!review || saving) return;
+        setSelectedCandidates((current) => {
+            const next = new Map(current);
+            review.items.forEach((item) => {
+                next.set(item.workshopId, { ...item, selectedModIds: reviewIds[item.workshopId] || [] });
+            });
+            return next;
+        });
+        setReview(null);
+    };
+
     const addSelected = () => {
+        if (!configuration || saving || resolving || review) return;
         let nextItems = workshopItems;
         let nextMods = mods;
         selectedCandidates.forEach((item) => {
@@ -484,6 +513,11 @@ export default () => {
             nextItems = selection.workshopItems;
             nextMods = selection.mods;
         });
+        if (nextItems.length > 500 || nextMods.length > 500) {
+            setError(translateUiText('A configuração excede o limite de 500 Workshop IDs ou Mod IDs.'));
+            return;
+        }
+        setImportedCollectionDetails((current) => appendWorkshopResults(current, Array.from(selectedCandidates.values())));
         setWorkshopItems(nextItems);
         setMods(nextMods);
         setSelectedCandidates(new Map());
@@ -515,7 +549,7 @@ export default () => {
     };
 
     const save = async (restart: boolean) => {
-        if (!configuration || !changed) return;
+        if (!configuration || !changed || saving || resolving || review || selectedCandidates.size) return;
         setSaving(true);
         setError('');
         setNotice('');
@@ -565,7 +599,7 @@ export default () => {
         catalogMode === 'installed'
             ? (configuration?.workshopItems || []).map((id) => details.get(id) || placeholderWorkshopItem(id))
             : results;
-    const status = changed ? 'Alterações pendentes' : 'Configuração sincronizada';
+    const status = !configuration ? 'Configuração indisponível' : changed ? 'Alterações pendentes' : 'Configuração sincronizada';
 
     return (
         <ServerContentBlock title={translateUiText('Workshop Mods')}>
@@ -609,6 +643,7 @@ export default () => {
                                 uuid={server.uuid}
                                 configured={configured}
                                 onImport={(items) => {
+                                    if (!configuration || saving || resolving || review) return false;
                                     let nextItems = workshopItems;
                                     let nextMods = mods;
                                     items.forEach((item) => {
@@ -882,7 +917,7 @@ export default () => {
             </PageGrid>
 
             <Can action='integration.workshop-update'>
-                <StickyActions>
+                {createPortal(<StickyActions aria-label={translateUiText('Ações da Workshop')}>
                     <div>
                         <strong style={{ color: 'var(--hts-ink)', fontSize: '.85rem' }}>
                             {selectedCandidates.size} {translateUiText('mods selecionados')}
@@ -895,7 +930,7 @@ export default () => {
                         <Button
                             type='button'
                             color='primary'
-                            disabled={!selectedCandidates.size || saving}
+                            disabled={!configuration || !selectedCandidates.size || saving || !!resolving || !!review}
                             onClick={addSelected}
                         >
                             {translateUiText('⊕ Adicionar selecionados')}
@@ -903,7 +938,7 @@ export default () => {
                         <Button
                             type='button'
                             isSecondary
-                            disabled={!changed || saving}
+                            disabled={!changed || saving || !!resolving || !!review || !!selectedCandidates.size}
                             isLoading={saving}
                             onClick={() => void save(false)}
                         >
@@ -912,7 +947,7 @@ export default () => {
                         <Can action='control.restart'>
                             <Button
                                 type='button'
-                                disabled={!changed || saving}
+                                disabled={!changed || saving || !!resolving || !!review || !!selectedCandidates.size}
                                 isLoading={saving}
                                 onClick={() => void save(true)}
                             >
@@ -920,8 +955,45 @@ export default () => {
                             </Button>
                         </Can>
                     </ActionGroup>
-                </StickyActions>
+                </StickyActions>, document.body)}
             </Can>
+
+            {review && createPortal(
+                <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(4,8,18,.85)', display: 'grid', placeItems: 'center', padding: '1rem' }}>
+                    <div role='dialog' aria-modal='true' aria-labelledby='workshop-review-title' style={{ width: 'min(44rem,100%)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--hts-surface)', border: '1px solid var(--hts-border)', borderRadius: '.75rem', padding: '1rem' }}>
+                        <h2 id='workshop-review-title'>{translateUiText('Escolha os Mod IDs para ativar')}</h2>
+                        <p>{review.root.name} · {translateUiText('Itens exigidos são incluídos antes do mod principal. Consulte a página de cada mod para escolher os IDs compatíveis.')}</p>
+                        {!!review.warnings.length && (
+                            <WarningText role='alert'>
+                                {translateUiText('Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.')}{' '}
+                                {review.warnings.map((id) => <a key={id} href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`} target='_blank' rel='noreferrer' style={{ marginRight: '.5rem' }}>{id} ↗</a>)}
+                            </WarningText>
+                        )}
+                        {review.items.map((entry) => (
+                            <fieldset key={entry.workshopId} style={{ border: '1px solid var(--hts-border)', padding: '.65rem', marginTop: '.65rem', borderRadius: '.4rem' }}>
+                                <legend>{entry.name} · {entry.workshopId === review.root.workshopId ? translateUiText('Mod principal') : translateUiText('Item exigido')}</legend>
+                                <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(entry.workshopId)}`} target='_blank' rel='noreferrer'>{translateUiText('Abrir no Steam ↗')}</a>
+                                {configured.has(entry.workshopId) && <p>{translateUiText('Já configurado')}</p>}
+                                {entry.modIds.length ? (
+                                    <>
+                                        {entry.modIds.map((id) => (
+                                            <label key={id} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginTop: '.4rem', overflowWrap: 'anywhere' }}>
+                                                <input type='checkbox' checked={(reviewIds[entry.workshopId] || []).includes(id)} onChange={() => setReviewIds((current) => ({ ...current, [entry.workshopId]: toggleWorkshopModId(current[entry.workshopId] || [], id) }))} />
+                                                {id}
+                                            </label>
+                                        ))}
+                                        {entry.modIds.length > 1 && <SubtleButton type='button' onClick={() => setReviewIds((current) => ({ ...current, [entry.workshopId]: [...entry.modIds] }))}>{translateUiText('Selecionar todos os Mod IDs')}</SubtleButton>}
+                                    </>
+                                ) : <WarningText>{translateUiText('Mod ID não detectado. O item será baixado sem ativação; após o download, escolha o ID correto na lista lateral.')}</WarningText>}
+                            </fieldset>
+                        ))}
+                        <ActionGroup style={{ marginTop: '1rem' }}>
+                            <Button type='button' isSecondary onClick={() => setReview(null)}>{translateUiText('Cancelar')}</Button>
+                            <Button type='button' disabled={review.items.some((entry) => entry.modIds.length > 0 && !(reviewIds[entry.workshopId] || []).length)} onClick={confirmReview}>{translateUiText('Confirmar seleção')}</Button>
+                        </ActionGroup>
+                    </div>
+                </div>, document.body
+            )}
 
             <WorkshopDetails
                 item={detailItem}
