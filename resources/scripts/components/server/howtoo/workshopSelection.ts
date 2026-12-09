@@ -67,7 +67,10 @@ export const addWorkshopSelection = (
     item: WorkshopItem
 ): { workshopItems: string[]; mods: string[] } => ({
     workshopItems: uniqueWorkshopValues([...workshopItems, item.workshopId]),
-    mods: uniqueWorkshopValues([...mods, ...(item.selectedModIds ?? item.modIds).filter((id) => item.modIds.includes(id))]),
+    mods: uniqueWorkshopValues([
+        ...mods,
+        ...(item.selectedModIds ?? item.modIds).filter((id) => item.modIds.includes(id)),
+    ]),
 });
 
 export const removeWorkshopSelection = (

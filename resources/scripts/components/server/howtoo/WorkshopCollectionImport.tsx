@@ -43,7 +43,10 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
         .map((item) => withManualModIds(item, parseManualModIds(manual[item.workshopId] || '')))
         .map((item) => ({
             ...item,
-            selectedModIds: item.modIds.length > 1 ? (choices[item.workshopId] || []).filter((id) => item.modIds.includes(id)) : item.modIds,
+            selectedModIds:
+                item.modIds.length > 1
+                    ? (choices[item.workshopId] || []).filter((id) => item.modIds.includes(id))
+                    : item.modIds,
         }));
     const needsChoice = toAdd.some((item) => item.modIds.length > 1 && !item.selectedModIds.length);
     const pending = options.filter((item) => item.modIdPending).length;
@@ -172,8 +175,23 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                         {translateUiText('selecionados para adicionar')}
                     </p>
                     {!!preview.dependencyWarnings?.length && (
-                        <p role='alert' style={{ color: '#fbbf24' }}>{translateUiText('Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.')}{' '}
-                            {preview.dependencyWarnings.map((id) => <a key={id} href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`} target='_blank' rel='noreferrer' style={{ marginRight: '.5rem' }}>{id} ↗</a>)}
+                        <p role='alert' style={{ color: '#fbbf24' }}>
+                            {translateUiText(
+                                'Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.'
+                            )}{' '}
+                            {preview.dependencyWarnings.map((id) => (
+                                <a
+                                    key={id}
+                                    href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(
+                                        id
+                                    )}`}
+                                    target='_blank'
+                                    rel='noreferrer'
+                                    style={{ marginRight: '.5rem' }}
+                                >
+                                    {id} ↗
+                                </a>
+                            ))}
                         </p>
                     )}
                     {!!preview.unavailableIds.length && (
@@ -273,23 +291,60 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                                                 overflowWrap: 'anywhere',
                                             }}
                                         >
-                                            {item.modIds.length === 1 ? `Mod ID: ${item.modIds[0]}` : translateUiText('Escolha os Mod IDs para ativar')}{' '}
-                                             <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(item.workshopId)}`} target='_blank' rel='noreferrer'>{translateUiText('Abrir no Steam ↗')}</a>
+                                            {item.modIds.length === 1
+                                                ? `Mod ID: ${item.modIds[0]}`
+                                                : translateUiText('Escolha os Mod IDs para ativar')}{' '}
+                                            <a
+                                                href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(
+                                                    item.workshopId
+                                                )}`}
+                                                target='_blank'
+                                                rel='noreferrer'
+                                            >
+                                                {translateUiText('Abrir no Steam ↗')}
+                                            </a>
                                         </p>
                                     )}
                                     {item.modIds.length > 1 && !isConfigured && (
                                         <div>
                                             {item.modIds.map((id) => (
-                                                <label key={id} style={{ display: 'flex', gap: '.5rem', marginTop: '.25rem' }}>
-                                                    <input type='checkbox' disabled={!checked} checked={(choices[item.workshopId] || []).includes(id)}
-                                                        onChange={() => setChoices((current) => {
-                                                            const previous = current[item.workshopId] || [];
-                                                            return { ...current, [item.workshopId]: previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id] };
-                                                        })} />
+                                                <label
+                                                    key={id}
+                                                    style={{ display: 'flex', gap: '.5rem', marginTop: '.25rem' }}
+                                                >
+                                                    <input
+                                                        type='checkbox'
+                                                        disabled={!checked}
+                                                        checked={(choices[item.workshopId] || []).includes(id)}
+                                                        onChange={() =>
+                                                            setChoices((current) => {
+                                                                const previous = current[item.workshopId] || [];
+                                                                return {
+                                                                    ...current,
+                                                                    [item.workshopId]: previous.includes(id)
+                                                                        ? previous.filter((value) => value !== id)
+                                                                        : [...previous, id],
+                                                                };
+                                                            })
+                                                        }
+                                                    />
                                                     {id}
                                                 </label>
                                             ))}
-                                            <Button type='button' size='xsmall' isSecondary disabled={!checked} onClick={() => setChoices((current) => ({ ...current, [item.workshopId]: [...item.modIds] }))}>{translateUiText('Selecionar todos os Mod IDs')}</Button>
+                                            <Button
+                                                type='button'
+                                                size='xsmall'
+                                                isSecondary
+                                                disabled={!checked}
+                                                onClick={() =>
+                                                    setChoices((current) => ({
+                                                        ...current,
+                                                        [item.workshopId]: [...item.modIds],
+                                                    }))
+                                                }
+                                            >
+                                                {translateUiText('Selecionar todos os Mod IDs')}
+                                            </Button>
                                         </div>
                                     )}
                                     {unresolved && !isConfigured && (
@@ -328,8 +383,17 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
                             );
                         })}
                     </div>
-                    {needsChoice && <p role='status' style={{ color: '#fbbf24' }}>{translateUiText('Escolha os Mod IDs para ativar')}</p>}
-                    <Button type='button' disabled={!toAdd.length || needsChoice} onClick={apply} style={{ marginTop: '.75rem' }}>
+                    {needsChoice && (
+                        <p role='status' style={{ color: '#fbbf24' }}>
+                            {translateUiText('Escolha os Mod IDs para ativar')}
+                        </p>
+                    )}
+                    <Button
+                        type='button'
+                        disabled={!toAdd.length || needsChoice}
+                        onClick={apply}
+                        style={{ marginTop: '.75rem' }}
+                    >
                         {translateUiText('Adicionar {{count}} mods à configuração pendente', { count: toAdd.length })}
                     </Button>
                     <p style={{ color: 'var(--hts-ink-muted)', fontSize: '.72rem', marginTop: '.45rem' }}>

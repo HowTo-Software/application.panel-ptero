@@ -49,7 +49,8 @@ describe('Workshop selection state', () => {
             mods: ['Shared', 'B42'],
         });
         expect(addWorkshopSelection([], [], { ...reviewed, selectedModIds: [] })).toEqual({
-            workshopItems: ['2'], mods: [],
+            workshopItems: ['2'],
+            mods: [],
         });
         expect(reviewed.modIds).toEqual(['B41', 'B42', 'Optional']);
     });
