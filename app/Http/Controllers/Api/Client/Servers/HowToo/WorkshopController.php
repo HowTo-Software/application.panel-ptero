@@ -85,6 +85,17 @@ class WorkshopController extends ClientApiController
         }
 
         $result = $this->steam->collection($request->string('link')->toString());
+        $graph = $this->steam->dependencyGraph(array_column($result['items'], 'workshop_id'));
+        $original = collect($result['items'])->keyBy('workshop_id');
+        $ordered = [];
+        foreach ($graph['items'] as $item) {
+            $ordered[$item['workshop_id']] = $original->get($item['workshop_id'], $item);
+        }
+        foreach ($result['items'] as $item) {
+            $ordered[$item['workshop_id']] = $item;
+        }
+        $result['items'] = array_values($ordered);
+        $result['dependency_warnings'] = $graph['warnings'];
         $installed = $this->modIds->resolveInstalled($server, array_column($result['items'], 'workshop_id'));
         $result['items'] = array_map(
             fn (array $item): array => $this->publicItem(array_replace(
@@ -113,12 +124,30 @@ class WorkshopController extends ClientApiController
             throw new DisplayException('The selected Steam Workshop item could not be found.');
         }
 
-        $installed = $this->modIds->resolveInstalled($server, [$workshopId]);
+        $graph = $this->steam->dependencyGraph([$workshopId]);
+        $requirements = array_values(array_filter(
+            $graph['items'],
+            fn (array $dependency): bool => $dependency['workshop_id'] !== $workshopId
+        ));
+        $installed = $this->modIds->resolveInstalled($server, array_merge(
+            [$workshopId],
+            array_column($requirements, 'workshop_id')
+        ));
+        $requiredItems = array_map(
+            fn (array $dependency): array => $this->publicItem(array_replace(
+                $dependency,
+                $this->modIds->resolveItem($dependency, $installed[$dependency['workshop_id']] ?? [])
+            )),
+            $requirements
+        );
 
         return new JsonResponse($this->publicItem(array_replace(
             $item,
             $this->modIds->resolveItem($item, $installed[$workshopId] ?? [])
-        )));
+        )) + [
+            'required_items' => $requiredItems,
+            'dependency_warnings' => $graph['warnings'],
+        ]);
     }
 
     public function update(WorkshopUpdateRequest $request, Server $server): JsonResponse
@@ -201,12 +230,18 @@ class WorkshopController extends ClientApiController
         array $workshopMods,
         array $current,
     ): array {
+        $newItems = array_diff($workshopItems, $current['workshop_items']);
+        // Explicit empty mappings mean download only; legacy omitted mappings retain best-effort resolution.
+        $deferred = array_values(array_filter(
+            $newItems,
+            fn (string $id): bool => array_key_exists($id, $workshopMods) && $workshopMods[$id] === [],
+        ));
         $unknown = array_values(array_filter(
-            array_diff($workshopItems, $current['workshop_items']),
-            fn (string $workshopId): bool => ($workshopMods[$workshopId] ?? []) === [],
+            $newItems,
+            fn (string $id): bool => !array_key_exists($id, $workshopMods),
         ));
         if ($unknown === []) {
-            return [$submittedMods, []];
+            return [$submittedMods, $deferred];
         }
 
         $details = collect();
@@ -217,7 +252,7 @@ class WorkshopController extends ClientApiController
         }
         $installed = $this->modIds->resolveInstalled($server, $unknown);
         $resolved = [];
-        $unresolved = [];
+        $unresolved = $deferred;
 
         foreach ($unknown as $workshopId) {
             $modIds = $installed[$workshopId] ?? [];
