@@ -255,6 +255,7 @@ final class SteamWorkshopService
     /**
      * Steam's required-item graph, not arbitrary links from descriptions.
      * Return dependencies before dependants; report failed or truncated lookups.
+     *
      * @return array{items: array, warnings: string[]}
      */
     public function dependencyGraph(array $roots): array
@@ -321,6 +322,7 @@ final class SteamWorkshopService
         $visit = function (string $id) use (&$visit, &$ordered, &$visiting, &$visited, &$warnings, $items, $edges): void {
             if (isset($visiting[$id])) {
                 $warnings[] = $id;
+
                 return;
             }
             if (isset($visited[$id]) || !isset($items[$id])) {
