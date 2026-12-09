@@ -106,11 +106,7 @@ export default function WorkshopCollectionImport({ uuid, configured, onImport }:
     const apply = () => {
         if (!toAdd.length) return;
         if (!onImport(toAdd)) {
-            setError(
-                translateUiText(
-                    'A coleção excede o limite de 500 Workshop IDs ou Mod IDs. Remova alguns itens antes de importar.'
-                )
-            );
+            setError(translateUiText('Aguarde a operação atual do Workshop antes de adicionar a coleção.'));
             return;
         }
         setNotice(

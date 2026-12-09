@@ -23,6 +23,11 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
         'Executando wipe...': 'Wiping...',
         'Já está configurado': 'Already configured',
         'Selecionar mod': 'Select mod',
+        'Desmarcar mod': 'Deselect mod',
+        'Não foi possível verificar {{name}}. O item continua selecionado só para download.':
+            'Could not verify {{name}}. The item remains selected for download only.',
+        'Aguarde a operação atual do Workshop antes de adicionar a coleção.':
+            'Wait for the current Workshop operation to finish before adding the collection.',
         'Ajustes e melhorias para o cuidado dos animais no Project Zomboid.':
             'Animal care fixes and improvements for Project Zomboid.',
         'Coberturas dinâmicas para veículos e objetos.': 'Dynamic covers for vehicles and objects.',
@@ -227,8 +232,6 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
             'Add {{count}} mods and leave pending IDs inactive',
         'Ações da Workshop': 'Workshop actions',
         'Configuração indisponível': 'Configuration unavailable',
-        'A configuração excede o limite de 500 Workshop IDs ou Mod IDs.':
-            'Configuration exceeds the limit of 500 Workshop IDs or Mod IDs.',
         'Mods da coleção adicionados às alterações pendentes. {{count}} sem Mod ID serão baixados sem ativação; escolha os IDs após o download.':
             'Collection mods added to pending changes. {{count}} without Mod IDs will be downloaded without activation; choose IDs after downloading.',
         'A leitura dos arquivos de {{count}} itens está demorando. Você pode importar assim mesmo e ativar os IDs depois do download.':
@@ -319,8 +322,8 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
             'Não foi possível encontrar o item selecionado da Steam Workshop.',
         'Workshop Mod IDs are still being resolved or are unavailable. Try again in a moment.':
             'Os Mod IDs do Workshop ainda estão sendo detectados ou estão indisponíveis. Tente novamente em instantes.',
-        'The Workshop configuration exceeds the limit of 500 Mod IDs.':
-            'A configuração do Workshop excede o limite de 500 Mod IDs.',
+        'The Project Zomboid configuration exceeds the maximum file size.':
+            'A configuração do Project Zomboid excede o tamanho máximo do arquivo.',
         'The Steam Workshop item was not found or is private/deleted.':
             'O item da Steam Workshop não foi encontrado, é privado ou foi excluído.',
         'The Steam Workshop URL is invalid.': 'A URL da Steam Workshop é inválida.',

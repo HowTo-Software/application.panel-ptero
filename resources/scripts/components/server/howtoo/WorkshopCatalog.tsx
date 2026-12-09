@@ -380,6 +380,7 @@ export function WorkshopCards({
     selected,
     configured,
     resolving,
+    selectionUnavailable = false,
     onSelect,
     onOpen,
     emptyMessage,
@@ -388,6 +389,7 @@ export function WorkshopCards({
     selected: Set<string>;
     configured: Set<string>;
     resolving?: string | null;
+    selectionUnavailable?: boolean;
     onSelect: (item: WorkshopItem) => void;
     onOpen: (item: WorkshopItem) => void;
     emptyMessage?: string;
@@ -402,6 +404,8 @@ export function WorkshopCards({
         <ModGrid>
             {items.map((item) => {
                 const isConfigured = configured.has(item.workshopId);
+                const isSelected = selected.has(item.workshopId);
+                const isResolving = resolving === item.workshopId;
                 const rating = item.score === null ? null : `${(item.score * 5).toFixed(1)} / 5`;
                 return (
                     <ModCard key={item.workshopId} $selected={selected.has(item.workshopId)}>
@@ -446,25 +450,21 @@ export function WorkshopCards({
                                     <button
                                         type='button'
                                         onClick={() => onSelect(item)}
-                                        disabled={isConfigured || !!resolving}
+                                        disabled={isConfigured || selectionUnavailable}
+                                        aria-pressed={isConfigured || isSelected}
+                                        aria-busy={isResolving}
                                         aria-label={
                                             isConfigured
                                                 ? translateUiText('Já configurado')
-                                                : translateUiText('Selecionar mod')
+                                                : translateUiText(isSelected ? 'Desmarcar mod' : 'Selecionar mod')
                                         }
                                         title={
                                             isConfigured
                                                 ? translateUiText('Já está configurado')
-                                                : translateUiText('Selecionar mod')
+                                                : translateUiText(isSelected ? 'Desmarcar mod' : 'Selecionar mod')
                                         }
                                     >
-                                        {resolving === item.workshopId
-                                            ? translateUiText('Detectando Mod IDs')
-                                            : isConfigured
-                                            ? '✓'
-                                            : selected.has(item.workshopId)
-                                            ? '✓'
-                                            : '+'}
+                                        {isConfigured || isSelected ? '✓' : '+'}
                                     </button>
                                 </Can>
                             </CardFooter>

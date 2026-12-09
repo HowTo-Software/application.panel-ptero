@@ -317,7 +317,6 @@ final class ProjectZomboidModIdResolver
             ->map(fn ($id): string => trim((string) $id))
             ->filter(fn (string $id): bool => preg_match('/^\d{1,20}$/', $id) === 1)
             ->unique()
-            ->take(500)
             ->values();
         $resolved = [];
         $pending = [];

@@ -250,13 +250,10 @@ const ItemManualInput = styled.span`
     }
 `;
 
-/** Polls while the panel reads the item's mod.info files; ~1 minute before giving up. */
-const MAX_RESOLVE_POLLS = 12;
-const RESOLVE_POLL_INTERVAL_MS = 5000;
-
 export default () => {
     const server = ServerContext.useStoreState((state) => state.server.data!);
     const [configuration, setConfiguration] = useState<WorkshopConfiguration>();
+    const [configurationError, setConfigurationError] = useState('');
     const [workshopItems, setWorkshopItems] = useState<string[]>([]);
     const [mods, setMods] = useState<string[]>([]);
     const [results, setResults] = useState<WorkshopItem[]>([]);
@@ -271,6 +268,7 @@ export default () => {
     const [buildTag, setBuildTag] = useState<string | null>(null);
     const [categoryTags, setCategoryTags] = useState<string[]>([]);
     const [selectedCandidates, setSelectedCandidates] = useState<Map<string, WorkshopItem>>(new Map());
+    const [selectionQueue, setSelectionQueue] = useState<WorkshopItem[]>([]);
     const [review, setReview] = useState<{ root: WorkshopItem; items: WorkshopItem[]; warnings: string[] } | null>(
         null
     );
@@ -363,13 +361,20 @@ export default () => {
         return () => {
             catalogRequestId.current += 1;
             resolutionRequest.current?.abort();
+            resolutionRequest.current = undefined;
         };
-    }, []);
+    }, [server.uuid]);
 
     useEffect(() => {
         let active = true;
         const initialize = async () => {
             setLoading(true);
+            setConfiguration(undefined);
+            setConfigurationError('');
+            setSelectedCandidates(new Map());
+            setSelectionQueue([]);
+            setResolving(null);
+            setReview(null);
             try {
                 const data = await getWorkshopConfiguration(server.uuid);
                 if (!active) return;
@@ -377,7 +382,7 @@ export default () => {
                 setWorkshopItems(data.workshopItems);
                 setMods(data.mods);
             } catch (requestError) {
-                if (active) setError(httpErrorToHuman(requestError));
+                if (active) setConfigurationError(httpErrorToHuman(requestError));
             } finally {
                 if (active) setLoading(false);
             }
@@ -427,9 +432,15 @@ export default () => {
         );
     };
 
-    const selectCandidate = async (item: WorkshopItem) => {
-        if (!configuration || configured.has(item.workshopId) || resolving || saving || review) return;
+    const selectCandidate = (item: WorkshopItem) => {
+        if (!configuration || configured.has(item.workshopId) || saving || review) return;
         if (selectedCandidates.has(item.workshopId)) {
+            if (resolving === item.workshopId) {
+                resolutionRequest.current?.abort();
+                resolutionRequest.current = undefined;
+                setResolving(null);
+            }
+            setSelectionQueue((current) => current.filter((entry) => entry.workshopId !== item.workshopId));
             setSelectedCandidates((current) => {
                 const next = new Map(current);
                 next.delete(item.workshopId);
@@ -437,71 +448,109 @@ export default () => {
             });
             return;
         }
-
-        const controller = new AbortController();
-        resolutionRequest.current = controller;
-        const { signal } = controller;
-        setResolving(item.workshopId);
         setError('');
-        setWarning('');
-        try {
-            let resolved = await resolveWorkshopItem(server.uuid, item.workshopId, signal);
-            for (let attempt = 0; resolved.modIdPending && attempt < MAX_RESOLVE_POLLS; attempt++) {
-                await new Promise<void>((done) => window.setTimeout(done, RESOLVE_POLL_INTERVAL_MS));
+        if (!resolving && !selectionQueue.length) setWarning('');
+        setSelectedCandidates((current) => new Map(current).set(item.workshopId, { ...item, selectedModIds: [] }));
+        setSelectionQueue((current) => appendWorkshopResults(current, [item]));
+    };
+
+    const resolveCandidate = useCallback(
+        async (item: WorkshopItem) => {
+            const controller = new AbortController();
+            resolutionRequest.current = controller;
+            const { signal } = controller;
+            setResolving(item.workshopId);
+            try {
+                const resolved = await resolveWorkshopItem(server.uuid, item.workshopId, signal);
                 if (signal.aborted) return;
-                resolved = await resolveWorkshopItem(server.uuid, item.workshopId, signal);
-            }
-            if (signal.aborted) return;
-            const merged = { ...item, ...resolved };
-            setResults((current) =>
-                current.map((entry) => (entry.workshopId === merged.workshopId ? { ...entry, ...merged } : entry))
-            );
-            // Items without a detected Mod ID are still selectable: WorkshopItems alone makes the
-            // server download them, and the ids can be typed now or read from mod.info later.
-            const items = [...(merged.requiredItems || []), merged];
-            const warnings = merged.dependencyWarnings || [];
-            if (items.length > 1 || items.some((entry) => entry.modIds.length !== 1) || warnings.length) {
-                setReview({ root: merged, items, warnings });
-                setReviewIds(
-                    Object.fromEntries(
-                        items.map((entry) => [
-                            entry.workshopId,
-                            selectedCandidates.get(entry.workshopId)?.selectedModIds ??
-                                (entry.modIds.length === 1 && !configured.has(entry.workshopId)
-                                    ? entry.modIds
-                                    : entry.modIds.filter((id) => mods.includes(id))),
-                        ])
-                    )
+                const merged = { ...item, ...resolved };
+                setResults((current) =>
+                    current.map((entry) => (entry.workshopId === merged.workshopId ? { ...entry, ...merged } : entry))
                 );
-            } else {
-                setSelectedCandidates((current) => new Map(current).set(merged.workshopId, merged));
+                // Items without a detected Mod ID are still selectable: WorkshopItems alone makes the
+                // server download them, and the ids can be typed now or read from mod.info later.
+                const items = [...(merged.requiredItems || []), merged];
+                const warnings = merged.dependencyWarnings || [];
+                if (items.length > 1 || items.some((entry) => entry.modIds.length !== 1) || warnings.length) {
+                    setReview({ root: merged, items, warnings });
+                    setReviewIds(
+                        Object.fromEntries(
+                            items.map((entry) => [
+                                entry.workshopId,
+                                (entry.workshopId === item.workshopId ||
+                                selectionQueue.some((queued) => queued.workshopId === entry.workshopId)
+                                    ? undefined
+                                    : selectedCandidates.get(entry.workshopId)?.selectedModIds) ??
+                                    (entry.modIds.length === 1 && !configured.has(entry.workshopId)
+                                        ? entry.modIds
+                                        : entry.modIds.filter((id) => mods.includes(id))),
+                            ])
+                        )
+                    );
+                } else {
+                    setSelectedCandidates((current) => new Map(current).set(merged.workshopId, merged));
+                }
+                if (!merged.modIds.length) {
+                    setWarning(
+                        translateUiText(
+                            '{{name}}: Mod ID não detectado ({{reason}}). O item foi selecionado mesmo assim; depois de adicioná-lo, informe o Mod ID na lista lateral ou salve e inicie o servidor para o painel ler o mod.info baixado.',
+                            {
+                                name: item.name,
+                                reason: translateUiText(
+                                    merged.modIdPending
+                                        ? 'a leitura dos arquivos ainda não terminou'
+                                        : workshopModIdReasonText(merged.modIdReason)
+                                ),
+                            }
+                        )
+                    );
+                }
+            } catch (cause) {
+                if (!signal.aborted) {
+                    setWarning(
+                        translateUiText(
+                            'Não foi possível verificar {{name}}. O item continua selecionado só para download.',
+                            {
+                                name: item.name,
+                            }
+                        ) + ` ${httpErrorToHuman(cause)}`
+                    );
+                }
+            } finally {
+                if (resolutionRequest.current === controller) {
+                    resolutionRequest.current = undefined;
+                    if (!signal.aborted) setResolving(null);
+                }
             }
-            if (!merged.modIds.length) {
-                setWarning(
-                    translateUiText(
-                        '{{name}}: Mod ID não detectado ({{reason}}). O item foi selecionado mesmo assim; depois de adicioná-lo, informe o Mod ID na lista lateral ou salve e inicie o servidor para o painel ler o mod.info baixado.',
-                        {
-                            name: item.name,
-                            reason: translateUiText(
-                                merged.modIdPending
-                                    ? 'a leitura dos arquivos ainda não terminou'
-                                    : workshopModIdReasonText(merged.modIdReason)
-                            ),
-                        }
-                    )
-                );
-            }
-        } catch (cause) {
-            if (!signal.aborted) setError(httpErrorToHuman(cause));
-        } finally {
-            if (!signal.aborted) setResolving(null);
-        }
+        },
+        [configured, mods, selectedCandidates, selectionQueue, server.uuid]
+    );
+
+    useEffect(() => {
+        if (!configuration || saving || review || resolving || resolutionRequest.current || !selectionQueue.length)
+            return;
+        const [next, ...remaining] = selectionQueue;
+        setSelectionQueue(remaining);
+        void resolveCandidate(next);
+    }, [configuration, resolveCandidate, resolving, review, saving, selectionQueue]);
+
+    const cancelReview = () => {
+        if (!review) return;
+        setSelectedCandidates((current) => {
+            const next = new Map(current);
+            next.delete(review.root.workshopId);
+            return next;
+        });
+        setReview(null);
     };
 
     const confirmReview = () => {
         if (!review || saving) return;
+        const reviewedIds = new Set(review.items.map((item) => item.workshopId));
+        setSelectionQueue((current) => current.filter((item) => !reviewedIds.has(item.workshopId)));
         setSelectedCandidates((current) => {
             const next = new Map(current);
+            reviewedIds.forEach((id) => next.delete(id));
             review.items.forEach((item) => {
                 next.set(item.workshopId, { ...item, selectedModIds: reviewIds[item.workshopId] || [] });
             });
@@ -515,7 +564,7 @@ export default () => {
     );
 
     const addSelected = () => {
-        if (!configuration || saving || resolving || review) return;
+        if (!configuration || saving || resolving || review || selectionQueue.length) return;
         let nextItems = workshopItems;
         let nextMods = mods;
         selectedCandidates.forEach((item) => {
@@ -523,10 +572,6 @@ export default () => {
             nextItems = selection.workshopItems;
             nextMods = selection.mods;
         });
-        if (nextItems.length > 500 || nextMods.length > 500) {
-            setError(translateUiText('A configuração excede o limite de 500 Workshop IDs ou Mod IDs.'));
-            return;
-        }
         setImportedCollectionDetails((current) =>
             appendWorkshopResults(current, Array.from(selectedCandidates.values()))
         );
@@ -664,7 +709,8 @@ export default () => {
                                 uuid={server.uuid}
                                 configured={configured}
                                 onImport={(items) => {
-                                    if (!configuration || saving || resolving || review) return false;
+                                    if (!configuration || saving || resolving || review || selectionQueue.length)
+                                        return false;
                                     let nextItems = workshopItems;
                                     let nextMods = mods;
                                     items.forEach((item) => {
@@ -672,7 +718,6 @@ export default () => {
                                         nextItems = selection.workshopItems;
                                         nextMods = selection.mods;
                                     });
-                                    if (nextItems.length > 500 || nextMods.length > 500) return false;
                                     setWorkshopItems(nextItems);
                                     setMods(nextMods);
                                     setImportedCollectionDetails((current) => appendWorkshopResults(current, items));
@@ -695,6 +740,7 @@ export default () => {
                             <Muted style={{ marginTop: '.65rem', color: '#86efac' }}>{translateUiText(notice)}</Muted>
                         )}
                         {warning && <WarningText role='status'>{warning}</WarningText>}
+                        {configurationError && <ErrorText role='alert'>{configurationError}</ErrorText>}
                         {error && <ErrorText role='alert'>{error}</ErrorText>}
                         <Heading style={{ marginTop: '1rem' }}>
                             <div>
@@ -737,7 +783,8 @@ export default () => {
                                 selected={new Set(selectedCandidates.keys())}
                                 configured={configured}
                                 resolving={resolving}
-                                onSelect={(item) => void selectCandidate(item)}
+                                selectionUnavailable={!configuration || saving || !!review}
+                                onSelect={selectCandidate}
                                 onOpen={setDetailItem}
                                 emptyMessage={
                                     catalogMode === 'installed'
@@ -953,7 +1000,12 @@ export default () => {
                                 type='button'
                                 color='primary'
                                 disabled={
-                                    !configuration || !selectedCandidates.size || saving || !!resolving || !!review
+                                    !configuration ||
+                                    !selectedCandidates.size ||
+                                    saving ||
+                                    !!resolving ||
+                                    !!review ||
+                                    !!selectionQueue.length
                                 }
                                 onClick={addSelected}
                             >
@@ -1119,7 +1171,7 @@ export default () => {
                                 </fieldset>
                             ))}
                             <ActionGroup style={{ marginTop: '1rem' }}>
-                                <Button type='button' isSecondary onClick={() => setReview(null)}>
+                                <Button type='button' isSecondary onClick={cancelReview}>
                                     {translateUiText('Cancelar')}
                                 </Button>
                                 <Button type='button' onClick={confirmReview}>
@@ -1140,7 +1192,7 @@ export default () => {
                 onClose={() => setDetailItem(null)}
                 onSelect={(item) => {
                     setDetailItem(null);
-                    void selectCandidate(item);
+                    selectCandidate(item);
                 }}
                 configured={!!detailItem && configured.has(detailItem.workshopId)}
             />

@@ -178,21 +178,22 @@ class SteamWorkshopServiceTest extends TestCase
         ], '3730991494']);
     }
 
-    public function testCollectionRejectsOverFiveHundredItemsWithoutSilentlyTruncating(): void
+    public function testCollectionKeepsMoreThanFiveHundredItems(): void
     {
-        $this->expectException(\Pterodactyl\Exceptions\DisplayException::class);
         $children = [];
         for ($index = 0; $index <= 500; ++$index) {
             $children[] = ['publishedfileid' => (string) ($index + 1)];
         }
 
-        $this->invoke('collectionChildren', [[
+        $result = $this->invoke('collectionChildren', [[
             'response' => ['collectiondetails' => [[
                 'publishedfileid' => '3730991494',
                 'result' => 1,
                 'children' => $children,
             ]]],
         ], '3730991494']);
+
+        $this->assertSame(array_column($children, 'publishedfileid'), array_column($result, 'workshop_id'));
     }
 
     public function testTransformedWorkshopDetailsExposeAppAndTypeOnlyForInternalFiltering(): void

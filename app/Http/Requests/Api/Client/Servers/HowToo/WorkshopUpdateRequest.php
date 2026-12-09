@@ -30,12 +30,12 @@ class WorkshopUpdateRequest extends ClientApiRequest implements ClientPermission
     public function rules(): array
     {
         return [
-            'workshop_items' => 'present|array|max:500',
+            'workshop_items' => 'present|array',
             'workshop_items.*' => ['required', 'string', 'regex:/^\d{1,20}$/'],
-            'mods' => 'present|array|max:500',
+            'mods' => 'present|array',
             'mods.*' => ['required', 'string', 'regex:' . ZomboidWorkshopConfigService::MOD_ID_PATTERN],
-            'workshop_mods' => 'sometimes|array|max:500',
-            'workshop_mods.*' => 'present|array|max:500',
+            'workshop_mods' => 'sometimes|array',
+            'workshop_mods.*' => 'present|array',
             'workshop_mods.*.*' => ['required', 'string', 'regex:' . ZomboidWorkshopConfigService::MOD_ID_PATTERN],
             'revision' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'action' => 'required|string|in:save,restart',

@@ -56,6 +56,15 @@ class ZomboidWorkshopConfigServiceTest extends TestCase
         );
     }
 
+    public function testLargeWorkshopListsSurviveWritingAndReadingTheIni(): void
+    {
+        $ids = array_map('strval', range(1, 620));
+        $mods = array_map(fn (string $id): string => 'Mod' . $id, $ids);
+        $content = $this->service->updateContent("PublicName=Example\n", $ids, $mods);
+
+        $this->assertSame(['workshop_items' => $ids, 'mods' => $mods], $this->service->parseContent($content));
+    }
+
     public function testItAppendsMissingKeysWithoutChangingOtherSettings(): void
     {
         $updated = $this->service->updateContent("PublicName=Example\nPauseEmpty=true", ['42'], ['ExampleMod']);

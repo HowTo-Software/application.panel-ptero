@@ -299,7 +299,10 @@ export const resolveWorkshopItem = async (
     workshopId: string,
     signal?: AbortSignal
 ): Promise<WorkshopItem> => {
-    const { data } = await http.get(`/api/client/servers/${uuid}/howtoo/workshop/${workshopId}/resolve`, { signal });
+    const { data } = await http.get(`/api/client/servers/${uuid}/howtoo/workshop/${workshopId}/resolve`, {
+        signal,
+        timeout: 12000,
+    });
     return workshopItem(data);
 };
 
