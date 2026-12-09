@@ -233,6 +233,20 @@ class SteamWorkshopServiceTest extends TestCase
         $this->assertStringContainsString('Mod ID: FruityFarmer', $item['description']);
     }
 
+    public function testRequiredChildrenKeepOnlyUniqueWorkshopIds(): void
+    {
+        $this->assertSame(['123', '456'], $this->invoke('requiredChildren', [[
+            'children' => [
+                ['publishedfileid' => '123'],
+                ['publishedfileid' => '456'],
+                ['publishedfileid' => '123'],
+                ['publishedfileid' => '../invalid'],
+                'invalid',
+            ],
+        ]]));
+        $this->assertSame([], $this->invoke('requiredChildren', [['children' => []]]));
+    }
+
     private function invoke(string $method, array $arguments): mixed
     {
         $reflection = $this->reflection->getMethod($method);

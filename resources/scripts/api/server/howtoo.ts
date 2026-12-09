@@ -22,6 +22,9 @@ export interface WorkshopItem {
     image: string | null;
     description: string;
     modIds: string[];
+    selectedModIds?: string[];
+    requiredItems?: WorkshopItem[];
+    dependencyWarnings?: string[];
     modIdPending?: boolean;
     modIdSource: WorkshopModIdSource;
     /** Why no Mod ID was found, when the server could tell. */
@@ -65,6 +68,7 @@ export interface WorkshopCollectionResult {
     items: WorkshopItem[];
     unresolvedIds: string[];
     unavailableIds: string[];
+    dependencyWarnings?: string[];
 }
 
 export interface CurseForgeMod {
@@ -103,6 +107,8 @@ const workshopItem = (data: any): WorkshopItem => ({
     image: data.image,
     description: data.description,
     modIds: data.mod_ids || [],
+    requiredItems: (data.required_items || []).map(workshopItem),
+    dependencyWarnings: data.dependency_warnings || [],
     modIdPending: data.mod_id_pending === true,
     modIdSource: data.mod_id_source || null,
     modIdReason: data.mod_id_reason || null,
@@ -284,6 +290,7 @@ export const getWorkshopCollection = async (uuid: string, link: string): Promise
         items: (data.items || []).map(workshopItem),
         unresolvedIds: data.unresolved_ids || [],
         unavailableIds: data.unavailable_ids || [],
+        dependencyWarnings: data.dependency_warnings || [],
     };
 };
 
