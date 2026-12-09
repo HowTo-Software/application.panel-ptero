@@ -79,6 +79,17 @@ class WorkshopControllerSaveTest extends TestCase
         $this->assertSame(['9'], $payload['unresolved_workshop_items']);
     }
 
+    public function testExplicitDownloadOnlyDoesNotAutoActivateUnknownIds(): void
+    {
+        $content = "WorkshopItems=\nMods=\n";
+        $files = $this->files($content, "WorkshopItems=9\nMods=\n");
+
+        $payload = $this->save($files, $content, ['9'], [], ['9' => []]);
+        $this->assertSame(['9'], $payload['workshop_items']);
+        $this->assertSame([], $payload['mods']);
+        $this->assertSame(['9'], $payload['unresolved_workshop_items']);
+    }
+
     private function files(string $content, string $expected): DaemonFileRepository|\Mockery\MockInterface
     {
         $files = \Mockery::mock(DaemonFileRepository::class);
