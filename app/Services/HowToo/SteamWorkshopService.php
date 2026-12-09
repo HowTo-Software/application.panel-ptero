@@ -252,6 +252,139 @@ final class SteamWorkshopService
             ->all();
     }
 
+    /**
+     * Steam's required-item graph, not arbitrary links from descriptions.
+     * Return dependencies before dependants; report failed or truncated lookups.
+     * @return array{items: array, warnings: string[]}
+     */
+    public function dependencyGraph(array $roots): array
+    {
+        $roots = $this->workshopIds($roots);
+        $pending = $roots;
+        $seen = [];
+        $items = [];
+        $edges = [];
+        $warnings = [];
+        for ($depth = 0; $pending !== [] && $depth < 8; ++$depth) {
+            $next = [];
+            foreach (array_chunk($pending, self::COLLECTION_DETAILS_BATCH) as $batch) {
+                $batch = array_values(array_filter($batch, fn (string $id): bool => !isset($seen[$id])));
+                $allowed = array_slice($batch, 0, self::MAX_COLLECTION_ITEMS - count($seen));
+                array_push($warnings, ...array_diff($batch, $allowed));
+                if ($allowed === []) {
+                    continue;
+                }
+                foreach ($allowed as $id) {
+                    $seen[$id] = true;
+                }
+                try {
+                    $records = $this->dependencyDetails($allowed);
+                } catch (DisplayException) {
+                    array_push($warnings, ...$allowed);
+                    continue;
+                }
+                $returned = [];
+                foreach ($records as $record) {
+                    $id = (string) ($record['publishedfileid'] ?? '');
+                    if (!in_array($id, $allowed, true) || (int) ($record['result'] ?? 0) !== 1) {
+                        continue;
+                    }
+                    $item = $this->transform($record);
+                    if (!$this->isProjectZomboidItem($item)) {
+                        continue;
+                    }
+                    $returned[] = $id;
+                    $items[$id] = $item;
+                    $children = $this->requiredChildren($record);
+                    $edges[$id] = $children;
+                    if ((int) ($record['num_children'] ?? count($children)) > count($children)) {
+                        $warnings[] = $id;
+                    }
+                    foreach ($children as $child) {
+                        if (!isset($seen[$child])) {
+                            $next[] = $child;
+                        }
+                    }
+                }
+                array_push($warnings, ...array_diff($allowed, $returned));
+            }
+            $pending = array_values(array_unique(array_filter($next, fn (string $id): bool => !isset($seen[$id]))));
+            if (count($seen) >= self::MAX_COLLECTION_ITEMS) {
+                break;
+            }
+        }
+        array_push($warnings, ...$pending);
+
+        $ordered = [];
+        $visiting = [];
+        $visited = [];
+        $visit = function (string $id) use (&$visit, &$ordered, &$visiting, &$visited, &$warnings, $items, $edges): void {
+            if (isset($visiting[$id])) {
+                $warnings[] = $id;
+                return;
+            }
+            if (isset($visited[$id]) || !isset($items[$id])) {
+                return;
+            }
+            $visiting[$id] = true;
+            foreach ($edges[$id] ?? [] as $child) {
+                $visit($child);
+            }
+            unset($visiting[$id]);
+            $visited[$id] = true;
+            $ordered[] = $items[$id];
+        };
+        foreach ($roots as $id) {
+            $visit($id);
+        }
+
+        return ['items' => $ordered, 'warnings' => array_values(array_unique($warnings))];
+    }
+
+    private function dependencyDetails(array $ids): array
+    {
+        $key = $this->requireCredential();
+        sort($ids, SORT_STRING);
+        $cacheKey = 'howtoo:steam:required:v1:' . sha1(implode(',', $ids));
+
+        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($key, $ids): array {
+            $parameters = ['key' => $key, 'includechildren' => 'true', 'includekvtags' => 'true', 'includetags' => 'true'];
+            foreach ($ids as $index => $id) {
+                $parameters["publishedfileids[$index]"] = $id;
+            }
+            try {
+                $response = Http::baseUrl(config('howtoo.providers.steam.base_url'))
+                    ->acceptJson()
+                    ->connectTimeout(5)
+                    ->timeout(15)
+                    ->get('/IPublishedFileService/GetDetails/v1/', $parameters);
+            } catch (ConnectionException) {
+                throw new DisplayException('Steam Workshop requirements are temporarily unavailable.');
+            }
+            $this->throwForSteamResponse($response->status());
+            $records = data_get($response->json(), 'response.publishedfiledetails');
+            if (!is_array($records)) {
+                throw new DisplayException('Steam returned invalid Workshop requirements.');
+            }
+
+            return array_values(array_filter($records, fn ($record): bool => is_array($record)));
+        });
+    }
+
+    private function requiredChildren(array $record): array
+    {
+        $children = $record['children'] ?? [];
+        if (!is_array($children)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(
+            fn (array $child): string => (string) $child['publishedfileid'],
+            array_filter($children, fn ($child): bool => is_array($child)
+                && preg_match('/^\\d{1,20}$/', (string) ($child['publishedfileid'] ?? '')) === 1)
+        )));
+    }
+
     private function requireCredential(): string
     {
         $key = $this->credentials->secret('steam');
