@@ -271,7 +271,9 @@ export default () => {
     const [buildTag, setBuildTag] = useState<string | null>(null);
     const [categoryTags, setCategoryTags] = useState<string[]>([]);
     const [selectedCandidates, setSelectedCandidates] = useState<Map<string, WorkshopItem>>(new Map());
-    const [review, setReview] = useState<{ root: WorkshopItem; items: WorkshopItem[]; warnings: string[] } | null>(null);
+    const [review, setReview] = useState<{ root: WorkshopItem; items: WorkshopItem[]; warnings: string[] } | null>(
+        null
+    );
     const [reviewIds, setReviewIds] = useState<Record<string, string[]>>({});
     const [importedCollectionDetails, setImportedCollectionDetails] = useState<WorkshopItem[]>([]);
     const [manualMod, setManualMod] = useState('');
@@ -460,13 +462,17 @@ export default () => {
             const warnings = merged.dependencyWarnings || [];
             if (items.length > 1 || items.some((entry) => entry.modIds.length !== 1) || warnings.length) {
                 setReview({ root: merged, items, warnings });
-                setReviewIds(Object.fromEntries(items.map((entry) => [
-                    entry.workshopId,
-                    selectedCandidates.get(entry.workshopId)?.selectedModIds ??
-                        (entry.modIds.length === 1 && !configured.has(entry.workshopId)
-                            ? entry.modIds
-                            : entry.modIds.filter((id) => mods.includes(id))),
-                ])));
+                setReviewIds(
+                    Object.fromEntries(
+                        items.map((entry) => [
+                            entry.workshopId,
+                            selectedCandidates.get(entry.workshopId)?.selectedModIds ??
+                                (entry.modIds.length === 1 && !configured.has(entry.workshopId)
+                                    ? entry.modIds
+                                    : entry.modIds.filter((id) => mods.includes(id))),
+                        ])
+                    )
+                );
             } else {
                 setSelectedCandidates((current) => new Map(current).set(merged.workshopId, merged));
             }
@@ -517,7 +523,9 @@ export default () => {
             setError(translateUiText('A configuração excede o limite de 500 Workshop IDs ou Mod IDs.'));
             return;
         }
-        setImportedCollectionDetails((current) => appendWorkshopResults(current, Array.from(selectedCandidates.values())));
+        setImportedCollectionDetails((current) =>
+            appendWorkshopResults(current, Array.from(selectedCandidates.values()))
+        );
         setWorkshopItems(nextItems);
         setMods(nextMods);
         setSelectedCandidates(new Map());
@@ -599,7 +607,11 @@ export default () => {
         catalogMode === 'installed'
             ? (configuration?.workshopItems || []).map((id) => details.get(id) || placeholderWorkshopItem(id))
             : results;
-    const status = !configuration ? 'Configuração indisponível' : changed ? 'Alterações pendentes' : 'Configuração sincronizada';
+    const status = !configuration
+        ? 'Configuração indisponível'
+        : changed
+        ? 'Alterações pendentes'
+        : 'Configuração sincronizada';
 
     return (
         <ServerContentBlock title={translateUiText('Workshop Mods')}>
@@ -917,83 +929,205 @@ export default () => {
             </PageGrid>
 
             <Can action='integration.workshop-update'>
-                {createPortal(<StickyActions aria-label={translateUiText('Ações da Workshop')}>
-                    <div>
-                        <strong style={{ color: 'var(--hts-ink)', fontSize: '.85rem' }}>
-                            {selectedCandidates.size} {translateUiText('mods selecionados')}
-                        </strong>
-                        <p style={{ color: 'var(--hts-ink-muted)', fontSize: '.7rem' }}>
-                            {translateUiText('Selecione no catálogo antes de adicionar à configuração')}
-                        </p>
-                    </div>
-                    <ActionGroup>
-                        <Button
-                            type='button'
-                            color='primary'
-                            disabled={!configuration || !selectedCandidates.size || saving || !!resolving || !!review}
-                            onClick={addSelected}
-                        >
-                            {translateUiText('⊕ Adicionar selecionados')}
-                        </Button>
-                        <Button
-                            type='button'
-                            isSecondary
-                            disabled={!changed || saving || !!resolving || !!review || !!selectedCandidates.size}
-                            isLoading={saving}
-                            onClick={() => void save(false)}
-                        >
-                            {translateUiText('▣ Salvar')}
-                        </Button>
-                        <Can action='control.restart'>
+                {createPortal(
+                    <StickyActions aria-label={translateUiText('Ações da Workshop')}>
+                        <div>
+                            <strong style={{ color: 'var(--hts-ink)', fontSize: '.85rem' }}>
+                                {selectedCandidates.size} {translateUiText('mods selecionados')}
+                            </strong>
+                            <p style={{ color: 'var(--hts-ink-muted)', fontSize: '.7rem' }}>
+                                {translateUiText('Selecione no catálogo antes de adicionar à configuração')}
+                            </p>
+                        </div>
+                        <ActionGroup>
                             <Button
                                 type='button'
+                                color='primary'
+                                disabled={
+                                    !configuration || !selectedCandidates.size || saving || !!resolving || !!review
+                                }
+                                onClick={addSelected}
+                            >
+                                {translateUiText('⊕ Adicionar selecionados')}
+                            </Button>
+                            <Button
+                                type='button'
+                                isSecondary
                                 disabled={!changed || saving || !!resolving || !!review || !!selectedCandidates.size}
                                 isLoading={saving}
-                                onClick={() => void save(true)}
+                                onClick={() => void save(false)}
                             >
-                                {translateUiText('▶ Salvar e Reiniciar')}
+                                {translateUiText('▣ Salvar')}
                             </Button>
-                        </Can>
-                    </ActionGroup>
-                </StickyActions>, document.body)}
+                            <Can action='control.restart'>
+                                <Button
+                                    type='button'
+                                    disabled={
+                                        !changed || saving || !!resolving || !!review || !!selectedCandidates.size
+                                    }
+                                    isLoading={saving}
+                                    onClick={() => void save(true)}
+                                >
+                                    {translateUiText('▶ Salvar e Reiniciar')}
+                                </Button>
+                            </Can>
+                        </ActionGroup>
+                    </StickyActions>,
+                    document.body
+                )}
             </Can>
 
-            {review && createPortal(
-                <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(4,8,18,.85)', display: 'grid', placeItems: 'center', padding: '1rem' }}>
-                    <div role='dialog' aria-modal='true' aria-labelledby='workshop-review-title' style={{ width: 'min(44rem,100%)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--hts-surface)', border: '1px solid var(--hts-border)', borderRadius: '.75rem', padding: '1rem' }}>
-                        <h2 id='workshop-review-title'>{translateUiText('Escolha os Mod IDs para ativar')}</h2>
-                        <p>{review.root.name} · {translateUiText('Itens exigidos são incluídos antes do mod principal. Consulte a página de cada mod para escolher os IDs compatíveis.')}</p>
-                        {!!review.warnings.length && (
-                            <WarningText role='alert'>
-                                {translateUiText('Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.')}{' '}
-                                {review.warnings.map((id) => <a key={id} href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`} target='_blank' rel='noreferrer' style={{ marginRight: '.5rem' }}>{id} ↗</a>)}
-                            </WarningText>
-                        )}
-                        {review.items.map((entry) => (
-                            <fieldset key={entry.workshopId} style={{ border: '1px solid var(--hts-border)', padding: '.65rem', marginTop: '.65rem', borderRadius: '.4rem' }}>
-                                <legend>{entry.name} · {entry.workshopId === review.root.workshopId ? translateUiText('Mod principal') : translateUiText('Item exigido')}</legend>
-                                <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(entry.workshopId)}`} target='_blank' rel='noreferrer'>{translateUiText('Abrir no Steam ↗')}</a>
-                                {configured.has(entry.workshopId) && <p>{translateUiText('Já configurado')}</p>}
-                                {entry.modIds.length ? (
-                                    <>
-                                        {entry.modIds.map((id) => (
-                                            <label key={id} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginTop: '.4rem', overflowWrap: 'anywhere' }}>
-                                                <input type='checkbox' checked={(reviewIds[entry.workshopId] || []).includes(id)} onChange={() => setReviewIds((current) => ({ ...current, [entry.workshopId]: toggleWorkshopModId(current[entry.workshopId] || [], id) }))} />
-                                                {id}
-                                            </label>
-                                        ))}
-                                        {entry.modIds.length > 1 && <SubtleButton type='button' onClick={() => setReviewIds((current) => ({ ...current, [entry.workshopId]: [...entry.modIds] }))}>{translateUiText('Selecionar todos os Mod IDs')}</SubtleButton>}
-                                    </>
-                                ) : <WarningText>{translateUiText('Mod ID não detectado. O item será baixado sem ativação; após o download, escolha o ID correto na lista lateral.')}</WarningText>}
-                            </fieldset>
-                        ))}
-                        <ActionGroup style={{ marginTop: '1rem' }}>
-                            <Button type='button' isSecondary onClick={() => setReview(null)}>{translateUiText('Cancelar')}</Button>
-                            <Button type='button' disabled={review.items.some((entry) => entry.modIds.length > 0 && !(reviewIds[entry.workshopId] || []).length)} onClick={confirmReview}>{translateUiText('Confirmar seleção')}</Button>
-                        </ActionGroup>
-                    </div>
-                </div>, document.body
-            )}
+            {review &&
+                createPortal(
+                    <div
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            zIndex: 100,
+                            background: 'rgba(4,8,18,.85)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            padding: '1rem',
+                        }}
+                    >
+                        <div
+                            role='dialog'
+                            aria-modal='true'
+                            aria-labelledby='workshop-review-title'
+                            style={{
+                                width: 'min(44rem,100%)',
+                                maxHeight: '90vh',
+                                overflowY: 'auto',
+                                background: 'var(--hts-surface)',
+                                border: '1px solid var(--hts-border)',
+                                borderRadius: '.75rem',
+                                padding: '1rem',
+                            }}
+                        >
+                            <h2 id='workshop-review-title'>{translateUiText('Escolha os Mod IDs para ativar')}</h2>
+                            <p>
+                                {review.root.name} ·{' '}
+                                {translateUiText(
+                                    'Itens exigidos são incluídos antes do mod principal. Consulte a página de cada mod para escolher os IDs compatíveis.'
+                                )}
+                            </p>
+                            {!!review.warnings.length && (
+                                <WarningText role='alert'>
+                                    {translateUiText(
+                                        'Não foi possível verificar todos os itens exigidos. Confira a Workshop antes de continuar.'
+                                    )}{' '}
+                                    {review.warnings.map((id) => (
+                                        <a
+                                            key={id}
+                                            href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(
+                                                id
+                                            )}`}
+                                            target='_blank'
+                                            rel='noreferrer'
+                                            style={{ marginRight: '.5rem' }}
+                                        >
+                                            {id} ↗
+                                        </a>
+                                    ))}
+                                </WarningText>
+                            )}
+                            {review.items.map((entry) => (
+                                <fieldset
+                                    key={entry.workshopId}
+                                    style={{
+                                        border: '1px solid var(--hts-border)',
+                                        padding: '.65rem',
+                                        marginTop: '.65rem',
+                                        borderRadius: '.4rem',
+                                    }}
+                                >
+                                    <legend>
+                                        {entry.name} ·{' '}
+                                        {entry.workshopId === review.root.workshopId
+                                            ? translateUiText('Mod principal')
+                                            : translateUiText('Item exigido')}
+                                    </legend>
+                                    <a
+                                        href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(
+                                            entry.workshopId
+                                        )}`}
+                                        target='_blank'
+                                        rel='noreferrer'
+                                    >
+                                        {translateUiText('Abrir no Steam ↗')}
+                                    </a>
+                                    {configured.has(entry.workshopId) && <p>{translateUiText('Já configurado')}</p>}
+                                    {entry.modIds.length ? (
+                                        <>
+                                            {entry.modIds.map((id) => (
+                                                <label
+                                                    key={id}
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: '.5rem',
+                                                        marginTop: '.4rem',
+                                                        overflowWrap: 'anywhere',
+                                                    }}
+                                                >
+                                                    <input
+                                                        type='checkbox'
+                                                        checked={(reviewIds[entry.workshopId] || []).includes(id)}
+                                                        onChange={() =>
+                                                            setReviewIds((current) => ({
+                                                                ...current,
+                                                                [entry.workshopId]: toggleWorkshopModId(
+                                                                    current[entry.workshopId] || [],
+                                                                    id
+                                                                ),
+                                                            }))
+                                                        }
+                                                    />
+                                                    {id}
+                                                </label>
+                                            ))}
+                                            {entry.modIds.length > 1 && (
+                                                <SubtleButton
+                                                    type='button'
+                                                    onClick={() =>
+                                                        setReviewIds((current) => ({
+                                                            ...current,
+                                                            [entry.workshopId]: [...entry.modIds],
+                                                        }))
+                                                    }
+                                                >
+                                                    {translateUiText('Selecionar todos os Mod IDs')}
+                                                </SubtleButton>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <WarningText>
+                                            {translateUiText(
+                                                'Mod ID não detectado. O item será baixado sem ativação; após o download, escolha o ID correto na lista lateral.'
+                                            )}
+                                        </WarningText>
+                                    )}
+                                </fieldset>
+                            ))}
+                            <ActionGroup style={{ marginTop: '1rem' }}>
+                                <Button type='button' isSecondary onClick={() => setReview(null)}>
+                                    {translateUiText('Cancelar')}
+                                </Button>
+                                <Button
+                                    type='button'
+                                    disabled={review.items.some(
+                                        (entry) =>
+                                            entry.modIds.length > 0 && !(reviewIds[entry.workshopId] || []).length
+                                    )}
+                                    onClick={confirmReview}
+                                >
+                                    {translateUiText('Confirmar seleção')}
+                                </Button>
+                            </ActionGroup>
+                        </div>
+                    </div>,
+                    document.body
+                )}
 
             <WorkshopDetails
                 item={detailItem}
